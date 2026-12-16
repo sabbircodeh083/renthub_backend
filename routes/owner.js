@@ -2,11 +2,14 @@ import { Router } from "express";
 import { getCollections } from "../lib/db.js";
 import {
   asyncHandler,
+  getPagination,
   HttpError,
+  paginated,
   serialize,
   serializeList,
   toObjectId,
 } from "../lib/http.js";
+import { OWNER_TRANSITIONS } from "../lib/bookings.js";
 import { validateEquipmentPayload } from "../lib/validate.js";
 import { verifyOwner } from "../middleware/auth.js";
 
@@ -113,6 +116,69 @@ router.delete(
     ]);
 
     res.status(200).json({ message: "Equipment deleted successfully." });
+  }),
+);
+
+// GET /owner/bookings — rental requests for the owner's equipment.
+router.get(
+  "/owner/bookings",
+  verifyOwner,
+  asyncHandler(async (req, res) => {
+    const { bookings } = await getCollections();
+    const { page, limit, skip } = getPagination(req.query, 10, 50);
+    const filter = { ownerId: req.user.id };
+
+    const [items, total] = await Promise.all([
+      bookings.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+      bookings.countDocuments(filter),
+    ]);
+
+    res.status(200).json(paginated(serializeList(items), total, page, limit));
+  }),
+);
+
+// PATCH /owner/bookings/:id — owner updates the booking status for their item.
+router.patch(
+  "/owner/bookings/:id",
+  verifyOwner,
+  asyncHandler(async (req, res) => {
+    const { bookings } = await getCollections();
+    const id = toObjectId(req.params.id, "booking id");
+    const booking = await bookings.findOne({ _id: id });
+
+    if (!booking) {
+      throw new HttpError(404, "Booking not found.");
+    }
+
+    if (booking.ownerId !== req.user.id) {
+      throw new HttpError(403, "You can only manage bookings for your own equipment.");
+    }
+
+    const nextStatus = String(req.body?.bookingStatus ?? "").trim();
+    const allowed = OWNER_TRANSITIONS[booking.bookingStatus] || [];
+
+    if (!allowed.includes(nextStatus)) {
+      throw new HttpError(
+        400,
+        `A ${booking.bookingStatus} booking cannot be changed to ${nextStatus || "that status"}.`,
+      );
+    }
+
+    if (
+      booking.paymentStatus !== "paid" &&
+      ["active", "completed"].includes(nextStatus)
+    ) {
+      throw new HttpError(400, "Only paid bookings can be activated or completed.");
+    }
+
+    const updated = { bookingStatus: nextStatus, updatedAt: new Date() };
+
+    await bookings.updateOne({ _id: id }, { $set: updated });
+
+    res.status(200).json({
+      message: `Booking marked as ${nextStatus}.`,
+      booking: serialize({ ...booking, ...updated }),
+    });
   }),
 );
 
