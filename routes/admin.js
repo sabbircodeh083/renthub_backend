@@ -10,7 +10,12 @@ import {
   serializeList,
   toObjectId,
 } from "../lib/http.js";
-import { EQUIPMENT_STATUSES, validateEquipmentPayload } from "../lib/validate.js";
+import { monthlySeries } from "../lib/analytics.js";
+import {
+  BOOKING_STATUSES,
+  EQUIPMENT_STATUSES,
+  validateEquipmentPayload,
+} from "../lib/validate.js";
 import {
   findUserById,
   publicUser,
@@ -261,6 +266,139 @@ router.delete(
     ]);
 
     res.status(200).json({ message: "Equipment deleted successfully." });
+  }),
+);
+
+// GET /admin/bookings — all rental records across the platform.
+router.get(
+  "/admin/bookings",
+  verifyAdmin,
+  asyncHandler(async (req, res) => {
+    const { bookings } = await getCollections();
+    const { page, limit, skip } = getPagination(req.query, 10, 100);
+    const filter = {};
+    const search = String(req.query.search ?? "").trim().slice(0, 120);
+
+    if (search) {
+      const pattern = new RegExp(escapeRegex(search), "i");
+      filter.$or = [
+        { customerName: pattern },
+        { customerEmail: pattern },
+        { ownerName: pattern },
+        { equipmentName: pattern },
+      ];
+    }
+
+    const bookingStatus = String(req.query.bookingStatus ?? "").trim();
+    if (BOOKING_STATUSES.includes(bookingStatus)) {
+      filter.bookingStatus = bookingStatus;
+    }
+
+    const paymentStatus = String(req.query.paymentStatus ?? "").trim();
+    if (["paid", "unpaid", "refunded"].includes(paymentStatus)) {
+      filter.paymentStatus = paymentStatus;
+    }
+
+    const [items, total] = await Promise.all([
+      bookings.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+      bookings.countDocuments(filter),
+    ]);
+
+    res.status(200).json(paginated(serializeList(items), total, page, limit));
+  }),
+);
+
+// PATCH /admin/bookings/:id — admin can update a booking's status.
+router.patch(
+  "/admin/bookings/:id",
+  verifyAdmin,
+  asyncHandler(async (req, res) => {
+    const { bookings } = await getCollections();
+    const id = toObjectId(req.params.id, "booking id");
+    const bookingStatus = String(req.body?.bookingStatus ?? "").trim();
+
+    if (!BOOKING_STATUSES.includes(bookingStatus)) {
+      throw new HttpError(
+        400,
+        `Booking status must be one of: ${BOOKING_STATUSES.join(", ")}.`,
+      );
+    }
+
+    const existing = await bookings.findOne({ _id: id });
+
+    if (!existing) {
+      throw new HttpError(404, "Booking not found.");
+    }
+
+    const updated = { bookingStatus, updatedAt: new Date() };
+
+    await bookings.updateOne({ _id: id }, { $set: updated });
+
+    res.status(200).json({
+      message: `Booking marked as ${bookingStatus}.`,
+      booking: serialize({ ...existing, ...updated }),
+    });
+  }),
+);
+
+// GET /admin/analytics — platform-wide metrics and 6-month charts.
+router.get(
+  "/admin/analytics",
+  verifyAdmin,
+  asyncHandler(async (req, res) => {
+    const { users, equipment, bookings, payments } = await getCollections();
+
+    const [
+      totalUsers,
+      totalCustomers,
+      totalOwners,
+      totalAdmins,
+      totalEquipment,
+      approvedEquipment,
+      pendingEquipment,
+      totalBookings,
+      completedRentals,
+      revenueRows,
+      monthlyBookings,
+      monthlyRevenue,
+      recentBookings,
+    ] = await Promise.all([
+      users.countDocuments(),
+      users.countDocuments({ role: "customer" }),
+      users.countDocuments({ role: "owner" }),
+      users.countDocuments({ role: "admin" }),
+      equipment.countDocuments(),
+      equipment.countDocuments({ status: "approved" }),
+      equipment.countDocuments({ status: "pending" }),
+      bookings.countDocuments(),
+      bookings.countDocuments({ bookingStatus: "completed" }),
+      payments
+        .aggregate([
+          { $match: { status: "succeeded" } },
+          { $group: { _id: null, total: { $sum: "$amount" } } },
+        ])
+        .toArray(),
+      monthlySeries(bookings, {}, "createdAt", null),
+      monthlySeries(payments, { status: "succeeded" }, "createdAt", "amount"),
+      bookings.find({}).sort({ createdAt: -1 }).limit(5).toArray(),
+    ]);
+
+    res.status(200).json({
+      totalUsers,
+      totalCustomers,
+      totalOwners,
+      totalAdmins,
+      totalEquipment,
+      approvedEquipment,
+      pendingEquipment,
+      pendingApprovals: pendingEquipment,
+      totalBookings,
+      completedRentals,
+      totalRevenue: Math.round((revenueRows[0]?.total || 0) * 100) / 100,
+      monthlyBookings,
+      monthlyRevenue,
+      recentBookings: serializeList(recentBookings),
+    });
   }),
 );
 
