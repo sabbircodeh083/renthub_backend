@@ -8,6 +8,9 @@ import favoriteRoutes from "./routes/favorites.js";
 import bookingRoutes from "./routes/bookings.js";
 import adminRoutes from "./routes/admin.js";
 import paymentRoutes, { stripeWebhook } from "./routes/payments.js";
+import profileRoutes from "./routes/profile.js";
+import cronRoutes from "./routes/cron.js";
+import { startCronJobs } from "./lib/cron.js";
 
 assertEnv();
 
@@ -60,7 +63,9 @@ app.use(ownerRoutes);
 app.use(favoriteRoutes);
 app.use(bookingRoutes);
 app.use(paymentRoutes);
+app.use(profileRoutes);
 app.use(adminRoutes);
+app.use(cronRoutes);
 
 // Central error handler: keeps API responses as JSON instead of HTML stacks.
 app.use((error, req, res, next) => {
@@ -79,6 +84,8 @@ app.use((error, req, res, next) => {
 });
 
 if (!env.isVercel) {
+  startCronJobs();
+
   app.listen(env.port, () => {
     console.log(`RentHub API running on port ${env.port}`);
   });
