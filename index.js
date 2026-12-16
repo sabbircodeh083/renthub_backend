@@ -7,6 +7,7 @@ import ownerRoutes from "./routes/owner.js";
 import favoriteRoutes from "./routes/favorites.js";
 import bookingRoutes from "./routes/bookings.js";
 import adminRoutes from "./routes/admin.js";
+import paymentRoutes, { stripeWebhook } from "./routes/payments.js";
 
 assertEnv();
 
@@ -43,6 +44,14 @@ app.use(async (req, res, next) => {
   }
 });
 
+// Stripe needs the raw request body for signature verification, so this route
+// must be registered before the JSON body parser.
+app.post(
+  "/payments/webhook",
+  express.raw({ type: "application/json" }),
+  stripeWebhook,
+);
+
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -50,6 +59,7 @@ app.use(equipmentRoutes);
 app.use(ownerRoutes);
 app.use(favoriteRoutes);
 app.use(bookingRoutes);
+app.use(paymentRoutes);
 app.use(adminRoutes);
 
 // Central error handler: keeps API responses as JSON instead of HTML stacks.
