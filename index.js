@@ -5,6 +5,7 @@ import { ensureIndexes } from "./lib/db.js";
 import equipmentRoutes from "./routes/equipment.js";
 import ownerRoutes from "./routes/owner.js";
 import favoriteRoutes from "./routes/favorites.js";
+import bookingRoutes from "./routes/bookings.js";
 
 assertEnv();
 
@@ -47,6 +48,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(equipmentRoutes);
 app.use(ownerRoutes);
 app.use(favoriteRoutes);
+app.use(bookingRoutes);
 
 // Central error handler: keeps API responses as JSON instead of HTML stacks.
 app.use((error, req, res, next) => {
