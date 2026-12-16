@@ -114,17 +114,23 @@ export async function attachUser(req, res, next) {
 
 export function requireRole(...roles) {
   return function roleGuard(req, res, next) {
-    if (!req.dbUser) {
+    // Always verify the JWT and load the fresh role before checking access.
+    // (attachUser may already have populated req.dbUser, but it is optional.)
+    const token = String(req.headers.authorization ?? "");
+
+    if (!token.startsWith("Bearer ")) {
       return res.status(401).json({ message: "Unauthorized." });
     }
 
-    if (!roles.includes(req.role)) {
-      return res.status(403).json({
-        message: `Forbidden: this action requires the ${roles.join(" or ")} role.`,
-      });
-    }
+    verifyToken(req, res, () => {
+      if (!roles.includes(req.role)) {
+        return res.status(403).json({
+          message: `Forbidden: this action requires the ${roles.join(" or ")} role.`,
+        });
+      }
 
-    next();
+      next();
+    });
   };
 }
 

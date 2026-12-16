@@ -10,7 +10,7 @@ import {
   serializeList,
   toObjectId,
 } from "../lib/http.js";
-import { attachUser } from "../middleware/auth.js";
+import { verifyToken } from "../middleware/auth.js";
 
 const router = Router();
 
@@ -95,10 +95,11 @@ router.get(
   }),
 );
 
-// GET /equipment/:id — details. Unapproved items are only visible to their owner/admin.
+// GET /equipment/:id — private details for signed-in users. Unapproved items
+// are only visible to their owner/admin.
 router.get(
   "/equipment/:id",
-  attachUser,
+  verifyToken,
   asyncHandler(async (req, res) => {
     const { equipment } = await getCollections();
     const id = toObjectId(req.params.id, "equipment id");
