@@ -2,7 +2,8 @@
 
 REST API for **RentHub**, an equipment rental marketplace where customers rent equipment from verified owners, owners manage listings and rentals, and admins moderate the platform. Built with Express 5 and the official MongoDB Node.js driver, secured with Better Auth JWTs, and integrated with Stripe Checkout, imgbb image uploads and scheduled rental completion.
 
-- **Live API URL:** _To be updated after deployment_
+- **Live API URL:** [https://renthub-backend-tau.vercel.app](https://renthub-backend-tau.vercel.app)
+- **Live frontend:** [https://renthub-frontend-chi.vercel.app](https://renthub-frontend-chi.vercel.app)
 - **Frontend repository:** [sabbircodeh083/RentHub_Frontend](https://github.com/sabbircodeh083/RentHub_Frontend)
 
 ## Purpose
