@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import { env, assertEnv, getAllowedOrigins } from "./lib/env.js";
 import { ensureIndexes } from "./lib/db.js";
+import equipmentRoutes from "./routes/equipment.js";
 
 assertEnv();
 
@@ -36,6 +37,27 @@ app.use(async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true }));
+
+app.use(equipmentRoutes);
+
+// Central error handler: keeps API responses as JSON instead of HTML stacks.
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+
+  const status = Number(error.status) || 500;
+
+  if (status >= 500) {
+    console.error("API error:", error);
+  }
+
+  res.status(status).json({
+    message: status >= 500 ? "Internal server error." : error.message,
+    ...(error.code ? { code: error.code } : {}),
+  });
 });
 
 if (!env.isVercel) {
