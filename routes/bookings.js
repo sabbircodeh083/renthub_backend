@@ -108,4 +108,81 @@ router.post(
   }),
 );
 
+// GET /bookings/my — the signed-in customer's bookings, newest first.
+router.get(
+  "/bookings/my",
+  verifyRenter,
+  asyncHandler(async (req, res) => {
+    const { bookings } = await getCollections();
+    const { page, limit, skip } = getPagination(req.query, 10, 50);
+    const filter = { customerId: req.user.id };
+
+    const [items, total] = await Promise.all([
+      bookings.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+      bookings.countDocuments(filter),
+    ]);
+
+    res.status(200).json(paginated(serializeList(items), total, page, limit));
+  }),
+);
+
+// GET /bookings/:id — a single booking owned by the signed-in customer.
+router.get(
+  "/bookings/:id",
+  verifyRenter,
+  asyncHandler(async (req, res) => {
+    const { bookings } = await getCollections();
+    const id = toObjectId(req.params.id, "booking id");
+    const booking = await bookings.findOne({ _id: id });
+
+    if (!booking) {
+      throw new HttpError(404, "Booking not found.");
+    }
+
+    if (booking.customerId !== req.user.id) {
+      throw new HttpError(403, "You can only view your own bookings.");
+    }
+
+    res.status(200).json(serialize(booking));
+  }),
+);
+
+// PATCH /bookings/:id/cancel — the customer can cancel a pending/confirmed booking.
+router.patch(
+  "/bookings/:id/cancel",
+  verifyRenter,
+  asyncHandler(async (req, res) => {
+    const { bookings } = await getCollections();
+    const id = toObjectId(req.params.id, "booking id");
+    const booking = await bookings.findOne({ _id: id });
+
+    if (!booking) {
+      throw new HttpError(404, "Booking not found.");
+    }
+
+    if (booking.customerId !== req.user.id) {
+      throw new HttpError(403, "You can only cancel your own bookings.");
+    }
+
+    if (!["pending", "confirmed"].includes(booking.bookingStatus)) {
+      throw new HttpError(
+        400,
+        `Bookings that are ${booking.bookingStatus} cannot be cancelled.`,
+      );
+    }
+
+    const updated = {
+      bookingStatus: "cancelled",
+      updatedAt: new Date(),
+    };
+
+    await bookings.updateOne({ _id: id }, { $set: updated });
+
+    res.status(200).json({
+      message: "Booking cancelled.",
+      booking: serialize({ ...booking, ...updated }),
+    });
+  }),
+);
+
 export default router;
