@@ -67,19 +67,38 @@ app.use(profileRoutes);
 app.use(adminRoutes);
 app.use(cronRoutes);
 
+// Unknown API routes return JSON instead of Express' default HTML page.
+app.use((req, res) => {
+  res.status(404).json({ message: "Route not found." });
+});
+
 // Central error handler: keeps API responses as JSON instead of HTML stacks.
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
 
-  const status = Number(error.status) || 500;
+  let status = Number(error.status) || 500;
+  let message = error.message;
+  let code = error.code;
+
+  if (error.code === 11000) {
+    status = 409;
+    message = "This record already exists.";
+  } else if (error.type === "entity.too.large") {
+    status = 413;
+    message = "Request payload is too large.";
+  } else if (error.message?.includes("not allowed by CORS")) {
+    status = 403;
+    message = "Origin is not allowed.";
+  }
 
   if (status >= 500) {
     console.error("API error:", error);
+    message = "Internal server error.";
   }
 
   res.status(status).json({
-    message: status >= 500 ? "Internal server error." : error.message,
-    ...(error.code ? { code: error.code } : {}),
+    message,
+    ...(code && status < 500 ? { code } : {}),
   });
 });
 
