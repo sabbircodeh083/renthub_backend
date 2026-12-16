@@ -6,7 +6,11 @@ import {
   getPagination,
   HttpError,
   paginated,
+  serialize,
+  serializeList,
+  toObjectId,
 } from "../lib/http.js";
+import { EQUIPMENT_STATUSES, validateEquipmentPayload } from "../lib/validate.js";
 import {
   findUserById,
   publicUser,
@@ -139,6 +143,124 @@ router.delete(
     ]);
 
     res.status(200).json({ message: "User deleted successfully." });
+  }),
+);
+
+// GET /admin/equipment — every listing with optional search/status/category filters.
+router.get(
+  "/admin/equipment",
+  verifyAdmin,
+  asyncHandler(async (req, res) => {
+    const { equipment } = await getCollections();
+    const { page, limit, skip } = getPagination(req.query, 10, 100);
+    const filter = {};
+    const search = String(req.query.search ?? "").trim().slice(0, 120);
+
+    if (search) {
+      const pattern = new RegExp(escapeRegex(search), "i");
+      filter.$or = [
+        { name: pattern },
+        { location: pattern },
+        { ownerName: pattern },
+      ];
+    }
+
+    const status = String(req.query.status ?? "").trim();
+    if (EQUIPMENT_STATUSES.includes(status)) {
+      filter.status = status;
+    }
+
+    const category = String(req.query.category ?? "").trim();
+    if (category && category !== "all") {
+      filter.category = category;
+    }
+
+    const [items, total] = await Promise.all([
+      equipment.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+      equipment.countDocuments(filter),
+    ]);
+
+    res.status(200).json(paginated(serializeList(items), total, page, limit));
+  }),
+);
+
+// PATCH /admin/equipment/:id/status — approve or reject a listing.
+router.patch(
+  "/admin/equipment/:id/status",
+  verifyAdmin,
+  asyncHandler(async (req, res) => {
+    const { equipment } = await getCollections();
+    const id = toObjectId(req.params.id, "equipment id");
+    const status = String(req.body?.status ?? "").trim();
+
+    if (!EQUIPMENT_STATUSES.includes(status)) {
+      throw new HttpError(
+        400,
+        `Status must be one of: ${EQUIPMENT_STATUSES.join(", ")}.`,
+      );
+    }
+
+    const existing = await equipment.findOne({ _id: id });
+
+    if (!existing) {
+      throw new HttpError(404, "Equipment not found.");
+    }
+
+    const updated = { status, updatedAt: new Date() };
+
+    await equipment.updateOne({ _id: id }, { $set: updated });
+
+    res.status(200).json({
+      message: `Equipment ${status}.`,
+      equipment: serialize({ ...existing, ...updated }),
+    });
+  }),
+);
+
+// PATCH /admin/equipment/:id — admin can edit any listing's content.
+router.patch(
+  "/admin/equipment/:id",
+  verifyAdmin,
+  asyncHandler(async (req, res) => {
+    const { equipment } = await getCollections();
+    const id = toObjectId(req.params.id, "equipment id");
+    const existing = await equipment.findOne({ _id: id });
+
+    if (!existing) {
+      throw new HttpError(404, "Equipment not found.");
+    }
+
+    const updates = validateEquipmentPayload(req.body ?? {}, { partial: true });
+    const updated = { ...updates, updatedAt: new Date() };
+
+    await equipment.updateOne({ _id: id }, { $set: updated });
+
+    res.status(200).json({
+      message: "Equipment updated successfully.",
+      equipment: serialize({ ...existing, ...updated }),
+    });
+  }),
+);
+
+// DELETE /admin/equipment/:id — remove any listing and its favorites.
+router.delete(
+  "/admin/equipment/:id",
+  verifyAdmin,
+  asyncHandler(async (req, res) => {
+    const { equipment, favorites } = await getCollections();
+    const id = toObjectId(req.params.id, "equipment id");
+    const existing = await equipment.findOne({ _id: id });
+
+    if (!existing) {
+      throw new HttpError(404, "Equipment not found.");
+    }
+
+    await Promise.all([
+      equipment.deleteOne({ _id: id }),
+      favorites.deleteMany({ equipmentId: id.toString() }),
+    ]);
+
+    res.status(200).json({ message: "Equipment deleted successfully." });
   }),
 );
 
