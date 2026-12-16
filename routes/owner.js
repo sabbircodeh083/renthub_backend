@@ -9,6 +9,7 @@ import {
   serializeList,
   toObjectId,
 } from "../lib/http.js";
+import { monthlySeries } from "../lib/analytics.js";
 import { OWNER_TRANSITIONS } from "../lib/bookings.js";
 import { validateEquipmentPayload } from "../lib/validate.js";
 import { verifyOwner } from "../middleware/auth.js";
@@ -178,6 +179,60 @@ router.patch(
     res.status(200).json({
       message: `Booking marked as ${nextStatus}.`,
       booking: serialize({ ...booking, ...updated }),
+    });
+  }),
+);
+
+// GET /owner/analytics — dashboard metrics for the signed-in owner.
+router.get(
+  "/owner/analytics",
+  verifyOwner,
+  asyncHandler(async (req, res) => {
+    const { equipment, bookings, payments } = await getCollections();
+    const ownerId = req.user.id;
+
+    const [
+      totalEquipment,
+      approvedEquipment,
+      pendingEquipment,
+      totalBookings,
+      completedRentals,
+      revenueRows,
+      monthlyEarnings,
+      monthlyBookings,
+      recentBookings,
+    ] = await Promise.all([
+      equipment.countDocuments({ ownerId }),
+      equipment.countDocuments({ ownerId, status: "approved" }),
+      equipment.countDocuments({ ownerId, status: "pending" }),
+      bookings.countDocuments({ ownerId }),
+      bookings.countDocuments({ ownerId, bookingStatus: "completed" }),
+      payments
+        .aggregate([
+          { $match: { ownerId, status: "succeeded" } },
+          { $group: { _id: null, total: { $sum: "$amount" } } },
+        ])
+        .toArray(),
+      monthlySeries(
+        payments,
+        { ownerId, status: "succeeded" },
+        "createdAt",
+        "amount",
+      ),
+      monthlySeries(bookings, { ownerId }, "createdAt", null),
+      bookings.find({ ownerId }).sort({ createdAt: -1 }).limit(5).toArray(),
+    ]);
+
+    res.status(200).json({
+      totalEquipment,
+      approvedEquipment,
+      pendingEquipment,
+      totalBookings,
+      completedRentals,
+      totalEarnings: Math.round((revenueRows[0]?.total || 0) * 100) / 100,
+      monthlyEarnings,
+      monthlyBookings,
+      recentBookings: serializeList(recentBookings),
     });
   }),
 );
