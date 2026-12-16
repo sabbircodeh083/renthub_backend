@@ -3,6 +3,7 @@ import cors from "cors";
 import { env, assertEnv, getAllowedOrigins } from "./lib/env.js";
 import { ensureIndexes } from "./lib/db.js";
 import equipmentRoutes from "./routes/equipment.js";
+import ownerRoutes from "./routes/owner.js";
 
 assertEnv();
 
@@ -43,6 +44,7 @@ app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 
 app.use(equipmentRoutes);
+app.use(ownerRoutes);
 
 // Central error handler: keeps API responses as JSON instead of HTML stacks.
 app.use((error, req, res, next) => {
