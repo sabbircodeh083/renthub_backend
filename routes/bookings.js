@@ -117,12 +117,20 @@ router.get(
     const { page, limit, skip } = getPagination(req.query, 10, 50);
     const filter = { customerId: req.user.id };
 
-    const [items, total] = await Promise.all([
+    const [items, total, unpaidCount] = await Promise.all([
       bookings.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
       bookings.countDocuments(filter),
+      bookings.countDocuments({
+        ...filter,
+        paymentStatus: "unpaid",
+        bookingStatus: { $ne: "cancelled" },
+      }),
     ]);
 
-    res.status(200).json(paginated(serializeList(items), total, page, limit));
+    res.status(200).json({
+      ...paginated(serializeList(items), total, page, limit),
+      unpaidCount,
+    });
   }),
 );
 
