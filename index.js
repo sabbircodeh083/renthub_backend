@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import { env, assertEnv, getAllowedOrigins } from "./lib/env.js";
 import { ensureIndexes } from "./lib/db.js";
+import { HttpError } from "./lib/http.js";
 import equipmentRoutes from "./routes/equipment.js";
 import ownerRoutes from "./routes/owner.js";
 import favoriteRoutes from "./routes/favorites.js";
@@ -95,7 +96,12 @@ app.use((error, req, res, next) => {
 
   if (status >= 500) {
     console.error("API error:", error);
-    message = "Internal server error.";
+
+    // Explicit HttpError messages (e.g. an imgbb outage) are safe and useful
+    // for the client; unexpected errors stay generic.
+    if (!(error instanceof HttpError)) {
+      message = "Internal server error.";
+    }
   }
 
   res.status(status).json({
