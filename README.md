@@ -1,6 +1,6 @@
 # RentHub — Equipment Rental Platform (Backend)
 
-REST API for **RentHub**, an equipment rental marketplace where customers rent equipment from verified owners, owners manage listings and rentals, and admins moderate the platform. Built with Express 5 and the official MongoDB Node.js driver, secured with Better Auth JWTs, and integrated with Stripe Checkout, MongoDB-backed image uploads and scheduled rental completion.
+REST API for **RentHub**, an equipment rental marketplace where customers rent equipment from verified owners, owners manage listings and rentals, and admins moderate the platform. Built with Express 5 and the official MongoDB Node.js driver, secured with Better Auth JWTs, and integrated with Stripe Checkout, imgbb image uploads (with a MongoDB storage fallback) and scheduled rental completion.
 
 - **Live API URL:** [https://renthub-backend-tau.vercel.app](https://renthub-backend-tau.vercel.app)
 - **Live frontend:** [https://renthub-frontend-chi.vercel.app](https://renthub-frontend-chi.vercel.app)
@@ -43,6 +43,7 @@ Create a `.env` file (gitignored, never committed):
 | `CLIENT_URL` | Frontend origin; used for CORS and the JWKS URL `${CLIENT_URL}/api/auth/jwks` |
 | `STRIPE_SECRET_KEY` | Stripe secret key (`sk_test_...` or `sk_live_...`) |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (`whsec_...`) |
+| `IMGBB_API_KEY` | imgbb API key used for image uploads (falls back to MongoDB storage if imgbb is unavailable) |
 | `CRON_SECRET` | Bearer secret protecting `GET /cron/complete-rentals` on Vercel |
 
 ## Getting Started
@@ -165,8 +166,8 @@ vercel.json            Vercel build + daily cron configuration
 
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
-| `POST` | `/upload/image` | Public (used by authenticated forms) | Base64/data-URL image upload stored in MongoDB (JPEG/PNG/WEBP/GIF, max 3 MB) |
-| `GET` | `/uploads/:id` | Public | Serves a stored image with immutable cache headers |
+| `POST` | `/upload/image` | Public (used by authenticated forms) | Base64/data-URL image upload to imgbb, falling back to MongoDB storage (JPEG/PNG/WEBP/GIF, max 3 MB) |
+| `GET` | `/uploads/:id` | Public | Serves a fallback-stored image with immutable cache headers |
 | `GET`/`POST` | `/cron/complete-rentals` | `CRON_SECRET` bearer | Marks expired `active` bookings as `completed` |
 
 > Check the exact route table in each file under `routes/` for all query parameters and response shapes.
