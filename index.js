@@ -9,6 +9,7 @@ import bookingRoutes from "./routes/bookings.js";
 import adminRoutes from "./routes/admin.js";
 import paymentRoutes, { stripeWebhook } from "./routes/payments.js";
 import profileRoutes from "./routes/profile.js";
+import uploadRoutes from "./routes/uploads.js";
 import cronRoutes from "./routes/cron.js";
 import { startCronJobs } from "./lib/cron.js";
 
@@ -64,6 +65,7 @@ app.use(favoriteRoutes);
 app.use(bookingRoutes);
 app.use(paymentRoutes);
 app.use(profileRoutes);
+app.use(uploadRoutes);
 app.use(adminRoutes);
 app.use(cronRoutes);
 
